@@ -104,6 +104,7 @@
     }
 
     if (revealSweep) revealSweep();
+    if (counterSweep) counterSweep();
 
     ticking = false;
   }
@@ -168,8 +169,11 @@
 
   /* ---------- 5. animated counters ---------- */
   var counters = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
+  var counterSweep = null;
 
   function runCounter(el) {
+    if (el.getAttribute('data-done')) return;   /* never run twice */
+    el.setAttribute('data-done', '1');
     var target = parseInt(el.getAttribute('data-count'), 10) || 0;
     var suffix = el.getAttribute('data-suffix') || '';
     if (reduceMotion) { el.textContent = target + suffix; return; }
@@ -185,6 +189,12 @@
       if (p < 1) window.requestAnimationFrame(step);
     }
     window.requestAnimationFrame(step);
+
+    /* Backstop: if rAF is throttled or the tab is backgrounded mid-count,
+       the element must still end on its real value, never the placeholder. */
+    window.setTimeout(function () {
+      el.textContent = target + suffix;
+    }, dur + 400);
   }
 
   if (!('IntersectionObserver' in window)) {
@@ -196,8 +206,19 @@
         runCounter(entry.target);
         co.unobserve(entry.target);
       });
-    }, { threshold: 0.5 });
+    }, { threshold: 0 });
     counters.forEach(function (el) { co.observe(el); });
+
+    /* Same safety sweep as the reveals: a fast scroll can outrun the
+       observer callback, and a stat frozen at 0 misreports the CV. */
+    counterSweep = function () {
+      for (var i = 0; i < counters.length; i++) {
+        var el = counters[i];
+        if (el.getAttribute('data-done')) continue;
+        var r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight && r.bottom > 0) runCounter(el);
+      }
+    };
   }
 
   /* ---------- 6. footer year ---------- */
